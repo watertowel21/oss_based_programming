@@ -1,36 +1,40 @@
 name: Dependabot safe auto-merge
 
 on:
-  workflow_run:
-    workflows:
-      - Deploy metrics dashboard
-      - Build and publish dashboard container
-      - npm dependency security audit
+  pull_request:
     types:
-      - completed
+      - opened
+      - reopened
+      - ready_for_review
+      - synchronize
 
 permissions:
+  actions: read
   checks: read
   contents: write
   pull-requests: write
 
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   automerge:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
-      github.event.workflow_run.pull_requests[0].number != null
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - name: Wait for all checks on the latest PR commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
         shell: bash
         run: |
           set -euo pipefail
+          check_suite_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.check_suite_id')"
           pr_sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')"
           if [[ "$pr_sha" != "$EXPECTED_SHA" ]]; then
             echo "PR head changed after this workflow run; refusing to merge stale checks."
@@ -38,9 +42,9 @@ jobs:
           fi
           for attempt in $(seq 1 30); do
             runs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$pr_sha/check-runs?per_page=100")"
-            pending="$(jq '[.check_runs[] | select(.status != "completed")] | length' <<< "$runs")"
-            failed="$(jq '[.check_runs | group_by(.name)[] | sort_by(.started_at) | last | select(.status == "completed" and .conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")] | length' <<< "$runs")"
-            count="$(jq '.check_runs | length' <<< "$runs")"
+            pending="$(jq --argjson suite "$check_suite_id" '[.check_runs[] | select(.check_suite.id != $suite and .status != "completed")] | length' <<< "$runs")"
+            failed="$(jq --argjson suite "$check_suite_id" '[.check_runs | map(select(.check_suite.id != $suite)) | group_by(.name)[] | sort_by(.started_at) | last | select(.status == "completed" and .conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")] | length' <<< "$runs")"
+            count="$(jq --argjson suite "$check_suite_id" '[.check_runs[] | select(.check_suite.id != $suite)] | length' <<< "$runs")"
             if (( failed > 0 )); then
               echo "One or more checks failed; leaving the Dependabot PR open."
               exit 1
@@ -58,12 +62,11 @@ jobs:
         uses: dependabot/fetch-metadata@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          pull-request-number: ${{ github.event.workflow_run.pull_requests[0].number }}
       - name: Merge passing patch and minor updates
         if: >-
           steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
