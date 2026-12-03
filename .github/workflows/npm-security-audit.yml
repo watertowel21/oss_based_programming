@@ -1,0 +1,71 @@
+name: npm dependency security audit
+
+on:
+  pull_request:
+    paths:
+      - "react-practice/package.json"
+      - "react-practice/package-lock.json"
+      - ".github/workflows/npm-security-audit.yml"
+  schedule:
+    - cron: "30 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    name: Audit npm dependencies and report findings
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: react-practice/package-lock.json
+      - name: Install dependencies
+        working-directory: react-practice
+        run: npm install --no-audit --no-fund
+      - name: Test audit report generator
+        working-directory: react-practice
+        run: node --test scripts/report-npm-audit.test.js
+      - name: Run npm audit
+        id: npm-audit
+        working-directory: react-practice
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit.json
+          audit_exit=$?
+          set -e
+          echo "audit-exit=$audit_exit" >> "$GITHUB_OUTPUT"
+          node scripts/report-npm-audit.js npm-audit.json
+      - name: Open or update security issue
+        if: github.event_name != 'pull_request' && steps.npm-audit.outputs.total != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_PATH: react-practice/npm-audit-report.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="Dependency security audit: vulnerabilities detected"
+          issue_number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n1)"
+          if [[ -n "$issue_number" ]]; then
+            gh issue comment "$issue_number" --repo "$GITHUB_REPOSITORY" --body-file "$REPORT_PATH"
+            echo "Updated existing security issue #$issue_number."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$REPORT_PATH"
+          fi
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-security-audit
+          path: |
+            react-practice/npm-audit.json
+            react-practice/npm-audit-report.md
+          if-no-files-found: error

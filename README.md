@@ -53,6 +53,29 @@ W 13-16: 프로그램 테스트, 코드 리팩토링, 발표준비
 
 `react-practice`에는 GitHub API 기반의 소프트웨어 delivery 대시보드가 구현되어 있습니다. 저장소 메타데이터, Pull Request, Issue, Commit, Deployment 정보를 수집하여 변경 리드 타임, 이슈 처리 주기, 배포 빈도, 미해결 이슈 수 및 최근 활동량을 보여줍니다. **데이터 새로고침** 버튼으로 데이터를 다시 불러올 수 있으며, 최근 30일을 기준으로 지표를 계산합니다.
 
+## 패키지 및 컨테이너 배포
+
+대시보드 패키지는 GitHub Packages의 npm registry에 `@watertowel21/oss-based-programming-dashboard` 이름으로 배포합니다. 현재 패키지 버전은 `0.1.1`입니다. `v0.1.1` 형식의 버전 태그를 푸시하면 `.github/workflows/publish-npm-package.yml`이 태그와 `package.json` 버전을 확인한 뒤 패키지를 게시합니다. 인증은 workflow의 `GITHUB_TOKEN`을 사용하며 별도 비밀키를 코드에 저장하지 않습니다. 패키지 설치에는 `read:packages` 권한만 가진 GitHub token을 사용합니다.
+
+```bash
+echo "@watertowel21:registry=https://npm.pkg.github.com" >> ~/.npmrc
+echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> ~/.npmrc
+npm view @watertowel21/oss-based-programming-dashboard
+```
+
+새 버전은 `react-practice/package.json`의 버전과 일치하는 태그로 게시합니다. 예를 들어 patch release는 `v0.1.2` 태그를 사용합니다.
+
+Docker 이미지 workflow는 PR에서 이미지를 빌드하고 `/healthz` endpoint를 확인하며, `main` 변경에서는 이미지를 `ghcr.io/watertowel21/oss_based_programming-dashboard`로 게시한 뒤 runner에서 컨테이너를 실행해 같은 health check를 통과해야 합니다.
+
+```bash
+cd react-practice
+docker build -t oss-dashboard:local .
+docker run --rm -p 8080:80 oss-dashboard:local
+# 다른 터미널에서 http://localhost:8080/healthz 응답이 "ok"인지 확인
+```
+
+Dependabot은 매주 월요일(한국 시간)에 npm 및 Docker 기반 이미지를 확인합니다. minor/patch와 major 업데이트를 별도 그룹으로 관리하며, Dependabot PR은 dashboard CI 성공 후 minor/patch에 한해 자동 병합합니다. 매주 `npm audit` 결과를 Actions artifact와 summary에 저장하고, 취약점이 있으면 저장소 이슈를 생성하거나 기존 열린 보안 이슈에 최신 결과를 덧붙입니다. PR의 보안 점검 결과는 이슈를 자동 생성하지 않고 보고서 artifact로 남깁니다.
+
 ### 로컬에서 실행하기
 
 ```bash

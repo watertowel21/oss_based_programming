@@ -1,7 +1,20 @@
 {
-  "name": "react-practice",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@watertowel21/oss-based-programming-dashboard",
+  "version": "0.1.1",
+  "private": false,
+  "description": "GitHub API-powered software delivery metrics dashboard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/watertowel21/oss_based_programming.git",
+    "directory": "react-practice"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "build",
+    "README.md"
+  ],
   "homepage": "https://watertowel21.github.io/oss_based_programming",
   "dependencies": {
     "@testing-library/dom": "^10.4.1",
