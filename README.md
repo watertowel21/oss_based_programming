@@ -5,6 +5,8 @@ Assignments and practice codes for oss-based programming class, 2026-2.
 [![Build](https://github.com/watertowel21/oss_based_programming/actions/workflows/metrics.yml/badge.svg)](https://github.com/watertowel21/oss_based_programming/actions/workflows/metrics.yml)
 [![Latest commit](https://img.shields.io/github/last-commit/watertowel21/oss_based_programming)](https://github.com/watertowel21/oss_based_programming/commits/main)
 [![License](https://img.shields.io/github/license/watertowel21/oss_based_programming)](LICENSE)
+[![Live dashboard](https://img.shields.io/badge/GitHub%20Pages-live-2ea44f)](https://watertowel21.github.io/oss_based_programming/)
+[![Pages health](https://github.com/watertowel21/oss_based_programming/actions/workflows/pages-health-check.yml/badge.svg)](https://github.com/watertowel21/oss_based_programming/actions/workflows/pages-health-check.yml)
 기본정보 (Basic Info)
 프로젝트명: 큐 기반 호가 매칭 프로그램
 개요: 가상의 주식 매수/매도 주문을 우선순위 큐로 관리하고 체결시키는 시뮬레이터
@@ -74,6 +76,14 @@ docker run --rm -p 8080:80 oss-dashboard:local
 # 다른 터미널에서 http://localhost:8080/healthz 응답이 "ok"인지 확인
 ```
 
+### GitHub Pages 자동 배포와 PR 미리보기
+
+프론트엔드는 [GitHub Pages 라이브 대시보드](https://watertowel21.github.io/oss_based_programming/)에서 제공합니다. `.github/workflows/deploy-dashboard.yml`은 `main`의 변경을 Node.js 18/20 lint·test 후 빌드하여 `gh-pages` 브랜치에 배포하고, 배포 직후 HTML과 실제 JavaScript 번들에 HTTP health check를 실행합니다. Pages는 저장소 설정에서 `gh-pages` 브랜치의 `/` 경로를 게시하도록 구성해야 합니다. 이 브랜치는 Actions가 관리하므로 직접 수정하지 않습니다.
+
+같은 저장소에서 생성된 PR에는 `https://watertowel21.github.io/oss_based_programming/pr-preview/pr-<번호>/` 형태의 별도 미리보기 링크가 자동 댓글로 남습니다. 새 커밋이 올라오면 미리보기를 갱신하고 PR이 닫히면 삭제합니다. Fork에서 온 PR은 읽기 전용 토큰으로 빌드·검증만 수행하고, 안전을 위해 Pages 쓰기 권한이 필요한 미리보기 배포는 생략합니다. `.github/workflows/pages-health-check.yml`은 15분마다 라이브 페이지와 JS 번들을 점검하며 Actions에서 수동 실행도 가능합니다.
+
+배포 전략은 GitHub Pages를 프론트엔드 서비스로, GHCR을 컨테이너 이미지 레지스트리로 사용합니다. `.github/workflows/docker-image.yml`은 PR에서 이미지를 빌드해 컨테이너 health check를 수행하고, `main` 및 버전 태그에서는 이미지를 게시한 뒤 실행 검증합니다. 정적 프론트엔드에는 별도 상시 컨테이너 서버를 두지 않아 운영 구성과 비용을 줄입니다.
+
 Dependabot은 매주 월요일(한국 시간)에 npm 및 Docker 기반 이미지를 확인합니다. minor/patch와 major 업데이트를 별도 그룹으로 관리하며, Dependabot PR은 dashboard CI 성공 후 minor/patch에 한해 자동 병합합니다. 매주 `npm audit` 결과를 Actions artifact와 summary에 저장하고, 취약점이 있으면 저장소 이슈를 생성하거나 기존 열린 보안 이슈에 최신 결과를 덧붙입니다. PR의 보안 점검 결과는 이슈를 자동 생성하지 않고 보고서 artifact로 남깁니다.
 
 ### 로컬에서 실행하기
@@ -133,10 +143,10 @@ npm run build
 
 `.github/workflows/deploy-dashboard.yml`은 다음 순서로 실행됩니다.
 
-1. 변경 파일을 감지하고, 재사용 가능한 workflow가 Node.js 18과 20 조합으로 의존성을 설치하고 lint/test를 실행합니다.
-2. 두 버전의 품질 검증이 모두 통과하면 production build를 생성합니다.
-3. build 결과를 GitHub Actions artifact로 업로드합니다.
-4. `main`에 dashboard 관련 변경이 push될 때만 GitHub Pages로 배포합니다. Pull Request에서는 배포하지 않습니다.
+1. 재사용 가능한 workflow가 Node.js 18과 20 조합으로 의존성을 설치하고 lint/test를 실행합니다.
+2. 검증에 성공하면 production 또는 PR preview 경로에 맞춰 dashboard를 빌드합니다.
+3. Pull Request 빌드는 Actions artifact로 넘겨 별도 `gh-pages` 경로에 배포하고 미리보기 댓글을 남깁니다.
+4. `main`에 dashboard 관련 변경이 push되면 `gh-pages` 루트에 production 사이트를 배포하고 live health check를 수행합니다.
 
 테스트 단계에는 GitHub가 제공하는 `${{ secrets.GITHUB_TOKEN }}`을 환경 변수로 주입하지만, 애플리케이션 코드나 로그에 토큰을 출력하지 않습니다. 저장소의 민감한 값은 GitHub Secrets에만 저장해야 합니다.
 
