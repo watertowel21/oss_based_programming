@@ -2,51 +2,39 @@ name: Deploy metrics dashboard
 
 on:
   pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+      - closed
     paths:
       - 'react-practice/**'
       - '.github/actions/**'
+      - '.github/scripts/**'
       - '.github/workflows/**'
   push:
     branches:
-      - watertowel21-github-metrics-dashboard
       - main
     paths:
       - 'react-practice/**'
       - '.github/actions/**'
+      - '.github/scripts/**'
       - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
+  pull-requests: write
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  group: github-pages
+  cancel-in-progress: false
 
 jobs:
-  changes:
-    name: Detect dashboard changes
-    runs-on: ubuntu-latest
-    outputs:
-      dashboard: ${{ steps.filter.outputs.dashboard }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Detect changed paths
-        id: filter
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            dashboard:
-              - 'react-practice/**'
-              - '.github/actions/**'
-              - '.github/workflows/**'
-
   quality:
     name: Reusable quality matrix
-    needs: changes
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     uses: ./.github/workflows/reusable-node-quality.yml
     with:
       node-versions: '["18.x", "20.x"]'
@@ -54,6 +42,7 @@ jobs:
 
   build:
     name: Build dashboard artifact
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-latest
     needs: quality
     steps:
@@ -66,7 +55,7 @@ jobs:
           cache: npm
           cache-dependency-path: react-practice/package-lock.json
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
         working-directory: react-practice
         env:
           NPM_CONFIG_AUDIT: "false"
@@ -76,24 +65,84 @@ jobs:
         env:
           CI: false
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+          PUBLIC_URL: ${{ github.event_name == 'pull_request' && format('/oss_based_programming/pr-preview/pr-{0}', github.event.number) || '' }}
+      - name: Upload built dashboard
+        uses: actions/upload-artifact@v4
         with:
+          name: dashboard-site
           path: react-practice/build
+          if-no-files-found: error
+          retention-days: 1
 
   deploy:
-    name: Deploy changed dashboard
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.dashboard == 'true'
+    name: Deploy production dashboard
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    needs: build
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs:
-      - changes
-      - build
+      url: https://watertowel21.github.io/oss_based_programming/
     steps:
+      - name: Check out health-check script
+        uses: actions/checkout@v4
+      - name: Download dashboard artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard-site
+          path: site
       - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: site
+          publish_branch: gh-pages
+          keep_files: true
+          commit_message: Deploy dashboard from ${{ github.sha }}
+      - name: Verify live Pages deployment
+        run: bash .github/scripts/check-pages-health.sh "$PAGES_URL"
+        env:
+          PAGES_URL: https://watertowel21.github.io/oss_based_programming/
+
+  preview:
+    name: Deploy pull request preview
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Download dashboard artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard-site
+          path: site
+      - name: Deploy preview and comment on pull request
+        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976
+        with:
+          source-dir: site
+          preview-branch: gh-pages
+          wait-for-pages-deployment: true
+
+  remove-preview:
+    name: Remove pull request preview
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - name: Remove preview from GitHub Pages
+        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976
+        with:
+          preview-branch: gh-pages
+          action: remove
