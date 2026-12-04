@@ -1,0 +1,15 @@
+{
+  "files": {
+    "main.css": "/oss_based_programming/static/css/main.4d9f0bb8.css",
+    "main.js": "/oss_based_programming/static/js/main.ef01ff36.js",
+    "static/js/453.61abfa09.chunk.js": "/oss_based_programming/static/js/453.61abfa09.chunk.js",
+    "index.html": "/oss_based_programming/index.html",
+    "main.4d9f0bb8.css.map": "/oss_based_programming/static/css/main.4d9f0bb8.css.map",
+    "main.ef01ff36.js.map": "/oss_based_programming/static/js/main.ef01ff36.js.map",
+    "453.61abfa09.chunk.js.map": "/oss_based_programming/static/js/453.61abfa09.chunk.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.4d9f0bb8.css",
+    "static/js/main.ef01ff36.js"
+  ]
+}
