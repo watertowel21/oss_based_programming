@@ -55,6 +55,22 @@ W 13-16: 프로그램 테스트, 코드 리팩토링, 발표준비
 
 `react-practice`에는 GitHub API 기반의 소프트웨어 delivery 대시보드가 구현되어 있습니다. 저장소 메타데이터, Pull Request, Issue, Commit, Deployment 정보를 수집하여 변경 리드 타임, 이슈 처리 주기, 배포 빈도, 미해결 이슈 수 및 최근 활동량을 보여줍니다. **데이터 새로고침** 버튼으로 데이터를 다시 불러올 수 있으며, 최근 30일을 기준으로 지표를 계산합니다.
 
+## Feature Flags 및 A/B 테스트
+
+필수 기능 플래그/A/B 테스트와 함께 선택 과제인 Canary 롤아웃 및 헬스체크 기반 자동 롤백도 구현했습니다.
+
+- 최소 3개 기능 플래그: `delivery-insights`, `activity-export`, `compact-metrics`
+- 빌드 환경(`REACT_APP_FEATURE_ENV`), 사용자 allow-list 및 rollout 비율(`REACT_APP_FEATURE_FLAGS`) 기준 설정. 기본 대상은 브라우저에 저장되는 익명 ID이며, 로컬 테스트에서는 GitHub 사용자 이름을 입력할 수 있습니다.
+- 각 플래그의 환경/사용자 타깃 규칙 밖에서는 대시보드 내 임시 토글을 사용해도 활성화되지 않도록 제한
+- `delivery-summary-layout` A/B 실험: 사용자 이름 해시로 `control`/`treatment` 두 variant에 일관되게 배정하고, 노출 및 상호작용 이벤트 기록
+- 실험 이벤트는 브라우저 local storage에 저장하며 UI에서 JSON으로 내려받을 수 있습니다. 서버로 전송하지 않습니다.
+- Canary rollout은 안정적인 브라우저 ID/사용자 이름 해시를 사용해 1% → 10% → 50% → 100% 단계로 중첩된 cohort를 활성화합니다.
+- 수동 [`feature-flag-canary.yml`](.github/workflows/feature-flag-canary.yml) 배포는 라이브 HTML, JavaScript 번들, 설정 manifest를 검사하고, 실패 시 마지막 성공 설정으로 자동 복구합니다. `simulate_health_check_failure` 입력으로 롤백 경로를 시험할 수 있습니다.
+
+기능 플래그 [구현 코드](react-practice/src/featureFlags.js), [실험 로그 설명](docs/feature-flags/experiment-log.md), [예시 환경 설정](react-practice/.env.example), [전체 기능 비활성화 롤백 설정](react-practice/.env.rollback.example)을 확인할 수 있습니다. 요약 문서는 [Feature Flags 문서](docs/feature-flags/README.md)입니다.
+
+로컬 실행 시 `react-practice/.env.example`을 `.env.local`로 복사해 사용합니다. 운영 플래그 설정은 저장소의 **Settings → Secrets and variables → Actions → Variables**에서 `REACT_APP_FEATURE_FLAGS` 변수로 지정합니다. 첫 Pages 배포에서는 이 값이 초기 설정이 됩니다. 이후 일반 배포는 마지막 배포의 활성화 상태와 Canary 비율을 보존하면서 변수에서 환경/사용자 타깃 규칙을 반영합니다. 모든 플래그를 끄려면 `.env.rollback.example`의 JSON을 변수에 설정하고 Pages workflow를 다시 실행하세요. 정적 웹사이트 특성상 설정 변경은 다시 빌드·배포해야 적용됩니다. `REACT_APP_*` 값은 브라우저 번들에서 공개되므로 비밀 정보나 인증 토큰을 넣지 마세요. 사용자 이름은 인증 신원이 아니라 타깃 규칙을 시험하기 위한 입력입니다.
+
 ## 패키지 및 컨테이너 배포
 
 대시보드 패키지는 GitHub Packages의 npm registry에 `@watertowel21/oss-based-programming-dashboard` 이름으로 배포합니다. 현재 패키지 버전은 `0.1.1`입니다. `v0.1.1` 형식의 버전 태그를 푸시하면 `.github/workflows/publish-npm-package.yml`이 태그와 `package.json` 버전을 확인한 뒤 패키지를 게시합니다. 인증은 workflow의 `GITHUB_TOKEN`을 사용하며 별도 비밀키를 코드에 저장하지 않습니다. 패키지 설치에는 `read:packages` 권한만 가진 GitHub token을 사용합니다.

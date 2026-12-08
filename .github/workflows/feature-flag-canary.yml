@@ -1,0 +1,131 @@
+name: Canary feature flag rollout
+
+on:
+  workflow_dispatch:
+    inputs:
+      flag_key:
+        description: Feature flag to roll out
+        required: true
+        type: choice
+        options:
+          - delivery-insights
+          - activity-export
+          - compact-metrics
+      rollout_percent:
+        description: Percentage of stable user IDs included in this stage
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "10"
+          - "50"
+          - "100"
+      simulate_health_check_failure:
+        description: Force the health check to fail and verify automatic rollback
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  rollout:
+    name: Roll out and verify feature flag
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: https://watertowel21.github.io/oss_based_programming/
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Read last deployed flag configuration
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages-state
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: react-practice/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: react-practice
+      - name: Prepare canary and rollback configurations
+        id: prepare
+        run: node scripts/prepare-canary-config.cjs ../pages-state/feature-flags.json
+        working-directory: react-practice
+        env:
+          CANARY_FLAG_KEY: ${{ inputs.flag_key }}
+          CANARY_ROLLOUT_PERCENT: ${{ inputs.rollout_percent }}
+          REACT_APP_FEATURE_FLAGS: ${{ vars.REACT_APP_FEATURE_FLAGS }}
+      - name: Build last known-good rollback site
+        run: |
+          npm run build
+          mv build rollback-site
+        working-directory: react-practice
+        env:
+          CI: "false"
+          REACT_APP_FEATURE_ENV: production
+          REACT_APP_FEATURE_FLAGS: ${{ steps.prepare.outputs.previous_flags }}
+      - name: Build canary site
+        run: |
+          npm run build
+          mv build canary-site
+        working-directory: react-practice
+        env:
+          CI: "false"
+          REACT_APP_FEATURE_ENV: production
+          REACT_APP_FEATURE_FLAGS: ${{ steps.prepare.outputs.canary_flags }}
+      - name: Deploy canary stage
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: react-practice/canary-site
+          publish_branch: gh-pages
+          keep_files: true
+          commit_message: "Canary ${{ inputs.flag_key }} to ${{ inputs.rollout_percent }}%"
+      - name: Health check canary and verify published configuration
+        id: canary_health
+        continue-on-error: true
+        run: |
+          if [[ "$SIMULATE_HEALTH_CHECK_FAILURE" == "true" ]]; then
+            echo "Simulating a canary health-check failure as requested."
+            exit 1
+          fi
+          bash .github/scripts/check-pages-health.sh "$PAGES_URL"
+          node react-practice/scripts/verify-feature-config.cjs
+        env:
+          PAGES_URL: https://watertowel21.github.io/oss_based_programming/
+          EXPECTED_FEATURE_FLAGS: ${{ steps.prepare.outputs.canary_flags }}
+          SIMULATE_HEALTH_CHECK_FAILURE: ${{ inputs.simulate_health_check_failure }}
+      - name: Restore last known-good site after failed health check
+        if: steps.canary_health.outcome == 'failure'
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: react-practice/rollback-site
+          publish_branch: gh-pages
+          keep_files: true
+          commit_message: "Rollback failed ${{ inputs.flag_key }} canary"
+      - name: Verify the rollback deployment
+        if: steps.canary_health.outcome == 'failure'
+        run: |
+          bash .github/scripts/check-pages-health.sh "$PAGES_URL"
+          node react-practice/scripts/verify-feature-config.cjs
+        env:
+          PAGES_URL: https://watertowel21.github.io/oss_based_programming/
+          EXPECTED_FEATURE_FLAGS: ${{ steps.prepare.outputs.previous_flags }}
+      - name: Report automatic rollback
+        if: steps.canary_health.outcome == 'failure'
+        run: |
+          echo "Canary health check failed. The last known-good configuration was restored and verified."
+          exit 1

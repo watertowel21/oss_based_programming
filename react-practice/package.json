@@ -28,7 +28,7 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build",
+    "build": "react-scripts build && node scripts/write-feature-flags-manifest.cjs",
     "lint": "eslint src --max-warnings=0",
     "test": "react-scripts test",
     "eject": "react-scripts eject"

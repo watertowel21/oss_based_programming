@@ -1,5 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
+import FeatureManagementPanel from './FeatureManagementPanel';
+import {
+  assignExperimentVariant,
+  clearExperimentEvents,
+  EXPERIMENT_KEY,
+  getDefaultTargetUser,
+  normalizeTargetUser,
+  parseFeatureFlagConfig,
+  readExperimentEvents,
+  recordExperimentEvent,
+  resolveFeatureFlags,
+} from './featureFlags';
 
 const API_ROOT = 'https://api.github.com';
 const WINDOW_DAYS = 30;
@@ -97,12 +109,93 @@ function ActivityChart({ values }) {
   );
 }
 
+function downloadMetrics(data) {
+  const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${data.repo.name}-delivery-metrics.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function App() {
   const [repository, setRepository] = useState(process.env.REACT_APP_GITHUB_REPOSITORY || 'watertowel21/oss_based_programming');
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [featureConfiguration] = useState(() => {
+    try {
+      return { flags: parseFeatureFlagConfig(), error: '' };
+    } catch (configurationError) {
+      return { flags: [], error: configurationError.message };
+    }
+  });
+  const [featureEnvironment] = useState(
+    process.env.REACT_APP_FEATURE_ENV || (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+  );
+  const [targetIdentity, setTargetIdentity] = useState(() => {
+    try {
+      return { user: getDefaultTargetUser(), warning: '' };
+    } catch (storageError) {
+      return {
+        user: `session-${Math.random().toString(36).slice(2)}`,
+        warning: `Could not persist a browser rollout ID: ${storageError.message}`,
+      };
+    }
+  });
+  const targetUser = targetIdentity.user;
+  const setTargetUser = useCallback(
+    (user) => setTargetIdentity((current) => ({ ...current, user })),
+    [],
+  );
+  const [flagOverrides, setFlagOverrides] = useState({});
+  const [eventState, setEventState] = useState(() => {
+    try {
+      return { events: readExperimentEvents(), error: '' };
+    } catch (storageError) {
+      return { events: [], error: `Could not read the experiment log: ${storageError.message}` };
+    }
+  });
+  const trackedExposure = useRef(new Set());
+
+  const featureFlags = useMemo(
+    () => resolveFeatureFlags(
+      featureEnvironment,
+      targetUser,
+      flagOverrides,
+      featureConfiguration.flags,
+    ),
+    [featureEnvironment, targetUser, flagOverrides, featureConfiguration.flags],
+  );
+  const enabledFlags = useMemo(
+    () => Object.fromEntries(featureFlags.map((flag) => [flag.key, flag.enabled])),
+    [featureFlags],
+  );
+  const experimentVariant = useMemo(
+    () => assignExperimentVariant(EXPERIMENT_KEY, targetUser),
+    [targetUser],
+  );
+
+  const updateExperimentLog = useCallback((eventName) => {
+    try {
+      const events = recordExperimentEvent(EXPERIMENT_KEY, targetUser, experimentVariant, eventName);
+      setEventState({ events, error: '' });
+    } catch (storageError) {
+      setEventState((current) => ({
+        ...current,
+        error: `Could not save the experiment event: ${storageError.message}`,
+      }));
+    }
+  }, [targetUser, experimentVariant]);
+
+  useEffect(() => {
+    const exposureKey = `${normalizeTargetUser(targetUser)}:${experimentVariant}`;
+    if (trackedExposure.current.has(exposureKey)) return;
+    trackedExposure.current.add(exposureKey);
+    updateExperimentLog('exposure');
+  }, [targetUser, experimentVariant, updateExperimentLog]);
 
   const refresh = useCallback(async () => {
     const name = repository.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
@@ -153,6 +246,31 @@ function App() {
         </form>
       </section>
 
+      <FeatureManagementPanel
+        environment={featureEnvironment}
+        targetUser={targetUser}
+        onTargetUserChange={setTargetUser}
+        identityWarning={targetIdentity.warning}
+        flags={featureFlags}
+        onToggleFlag={(key, enabled) => setFlagOverrides((current) => ({ ...current, [key]: enabled }))}
+        configurationError={featureConfiguration.error}
+        variant={experimentVariant}
+        events={eventState.events}
+        eventError={eventState.error}
+        onRecordInteraction={() => updateExperimentLog('interaction')}
+        onClearEvents={() => {
+          try {
+            clearExperimentEvents();
+            setEventState({ events: [], error: '' });
+          } catch (storageError) {
+            setEventState((current) => ({
+              ...current,
+              error: `Could not clear the experiment log: ${storageError.message}`,
+            }));
+          }
+        }}
+      />
+
       {status === 'error' && <div className="message error" role="alert">{error}</div>}
       {status === 'loading' && !data && <div className="message">Loading repository activity…</div>}
       {status !== 'loading' && !data && status !== 'error' && <div className="message">Enter a repository to get started.</div>}
@@ -164,7 +282,7 @@ function App() {
             <div><h3>{data.repo.full_name}</h3><p>{data.repo.description || 'No repository description provided.'}</p></div>
             <a href={data.repo.html_url} target="_blank" rel="noreferrer">View on GitHub ↗</a>
           </section>
-          <section className="metric-grid">
+          <section className={`metric-grid ${experimentVariant === 'treatment' ? 'variant-treatment' : 'variant-control'} ${enabledFlags['compact-metrics'] ? 'compact-metrics' : ''}`}>
             <MetricCard label="Lead time for changes" value={formatDuration(data.metrics.leadTime)} detail="PR opened → merged · 30 days" tone="purple" />
             <MetricCard label="Issue cycle time" value={formatDuration(data.metrics.cycleTime)} detail="Opened → closed · 30 days" tone="green" />
             <MetricCard label="Deployment frequency" value={`${data.metrics.deploymentFrequency.toFixed(2)}/day`} detail={`${data.metrics.recentDeployments} deployments · 30 days`} tone="yellow" />
@@ -172,16 +290,28 @@ function App() {
           </section>
           <section className="content-grid">
             <article className="panel activity-panel">
-              <div className="panel-heading"><div><p className="eyebrow">Delivery signals</p><h3>Repository activity</h3></div><span className="period">Last 30 days</span></div>
+              <div className="panel-heading">
+                <div><p className="eyebrow">Delivery signals</p><h3>Repository activity</h3></div>
+                <div className="activity-actions">
+                  <span className="period">Last 30 days</span>
+                  {enabledFlags['activity-export'] && (
+                    <button className="export-button" type="button" onClick={() => downloadMetrics(data)}>
+                      Export metrics
+                    </button>
+                  )}
+                </div>
+              </div>
               <ActivityChart values={data.metrics.activity} />
               <div className="chart-note"><span className="legend-dot" /> Activity is calculated from the latest 100 GitHub events per resource.</div>
             </article>
-            <article className="panel decision-panel">
-              <div className="panel-heading"><div><p className="eyebrow">Team decision support</p><h3>What to watch</h3></div></div>
-              <div className="decision"><span className="decision-icon purple">↗</span><div><strong>Flow efficiency</strong><p>{data.metrics.leadTime === null ? 'Merge more pull requests to establish a lead-time baseline.' : 'Keep pull requests small to protect your lead-time baseline.'}</p></div></div>
-              <div className="decision"><span className="decision-icon green">✓</span><div><strong>Delivery cadence</strong><p>{data.metrics.recentDeployments ? 'Deployments are being recorded for this repository.' : 'No deployments found. Connect your deployment workflow to track frequency.'}</p></div></div>
-              <div className="decision"><span className="decision-icon yellow">!</span><div><strong>Backlog health</strong><p>{data.metrics.openIssues > 10 ? 'Open issues are high; consider a backlog refinement session.' : 'Open issue volume is within a manageable range.'}</p></div></div>
-            </article>
+            {enabledFlags['delivery-insights'] && (
+              <article className="panel decision-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Team decision support</p><h3>What to watch</h3></div></div>
+                <div className="decision"><span className="decision-icon purple">↗</span><div><strong>Flow efficiency</strong><p>{data.metrics.leadTime === null ? 'Merge more pull requests to establish a lead-time baseline.' : 'Keep pull requests small to protect your lead-time baseline.'}</p></div></div>
+                <div className="decision"><span className="decision-icon green">✓</span><div><strong>Delivery cadence</strong><p>{data.metrics.recentDeployments ? 'Deployments are being recorded for this repository.' : 'No deployments found. Connect your deployment workflow to track frequency.'}</p></div></div>
+                <div className="decision"><span className="decision-icon yellow">!</span><div><strong>Backlog health</strong><p>{data.metrics.openIssues > 10 ? 'Open issues are high; consider a backlog refinement session.' : 'Open issue volume is within a manageable range.'}</p></div></div>
+              </article>
+            )}
           </section>
         </>
       )}

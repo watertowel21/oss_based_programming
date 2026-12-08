@@ -1,0 +1,29 @@
+[
+  {
+    "key": "delivery-insights",
+    "label": "Delivery insights panel",
+    "description": "Show delivery recommendations beside repository activity.",
+    "enabled": true,
+    "environments": ["development", "production"],
+    "users": [],
+    "rolloutPercent": 100
+  },
+  {
+    "key": "activity-export",
+    "label": "Activity export",
+    "description": "Allow repository activity metrics to be downloaded as JSON.",
+    "enabled": false,
+    "environments": ["development", "staging", "production"],
+    "users": [],
+    "rolloutPercent": 100
+  },
+  {
+    "key": "compact-metrics",
+    "label": "Compact metric cards",
+    "description": "Use the compact metric-card layout.",
+    "enabled": false,
+    "environments": ["development", "staging", "production"],
+    "users": [],
+    "rolloutPercent": 100
+  }
+]

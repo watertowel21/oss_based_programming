@@ -1,70 +1,25 @@
-# Getting Started with Create React App
+# Pulseboard dashboard
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Pulseboard is a Create React App frontend that reads GitHub repository metadata, issues, pull requests, commits, and deployments to calculate delivery metrics. The live site is published with GitHub Pages; local development runs with `npm start`.
 
-## Available Scripts
+## Feature flags and experiment
 
-In the project directory, you can run:
+The dashboard includes three flags: `delivery-insights`, `activity-export`, and `compact-metrics`. Each flag can be configured at build time with `REACT_APP_FEATURE_FLAGS` JSON, including `enabled`, `environments`, `users`, and `rolloutPercent`. The current build environment comes from `REACT_APP_FEATURE_ENV` (or `NODE_ENV`). A stable anonymous browser ID is used by default; `REACT_APP_FEATURE_USER` can seed a local test identity. The UI also allows local username targeting and temporary flag overrides, but those switches cannot bypass environment/user/cohort targeting.
 
-### `npm start`
+The `delivery-summary-layout` A/B experiment deterministically assigns users to the `control` or `treatment` variant. Exposure and interaction events are kept in browser local storage and can be exported from the dashboard. This frontend does not send experiment events to an analytics backend.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Feature flags also support 1%, 10%, 50%, and 100% rollout stages, enforced in that order. Each browser receives a stable local ID unless a GitHub username is entered; a deterministic flag/user hash keeps cohorts nested as rollout increases. Run the manually triggered [`feature-flag-canary.yml`](../.github/workflows/feature-flag-canary.yml) from `main` to deploy the next stage. It checks the live page, bundle, and published flag manifest, then restores the last known-good manifest on failure. Enable its simulated health-check failure input to verify the rollback scenario.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Copy `.env.example` to `.env.local` to configure the feature flags. The first Pages build uses `REACT_APP_FEATURE_FLAGS` as its initial configuration; later regular deployments preserve the published enabled state and rollout percentage while applying environment/user targeting rules from the variable. To disable every flag in production, set the Actions variable to the all-off JSON in `.env.rollback.example` and rerun the Pages deployment workflow. These `REACT_APP_*` values are public build-time configuration; never put secrets in them.
 
-### `npm test`
+See the [flag and experiment documentation](../docs/feature-flags/README.md), [experiment log format](../docs/feature-flags/experiment-log.md), and [repository-level setup instructions](../README.md).
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Development and verification
 
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```bash
+npm install
+npm start
+npm run lint
+npm test -- --watchAll=false
+npm run build
+```
