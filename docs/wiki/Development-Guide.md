@@ -36,7 +36,7 @@ npm test -- --watchAll=false --runInBand
 npm run build
 ```
 
-`test:coverage`는 `App.js`와 repository input logic에 대해 statements, branches,
+`test:coverage`는 `App.js`, dashboard metric calculations, repository input logic에 대해 statements, branches,
 functions, lines 각각 80%를 최소 기준으로 적용합니다. `Dashboard tests` 워크플로는
 브랜치 push에서 unit/coverage 및 Playwright 검증을 실행하고, E2E 실패 시 스크린샷과
 trace를 GitHub Actions artifact로 보관합니다.

@@ -1,19 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
+import { buildDashboardMetrics, formatDuration } from './dashboardMetrics';
 import { normalizeRepository } from './repository';
 
 const API_ROOT = 'https://api.github.com';
-const WINDOW_DAYS = 30;
-
-const formatDuration = (hours) => {
-  if (hours === null || hours === undefined) return '—';
-  if (hours < 24) return `${hours.toFixed(1)}h`;
-  return `${(hours / 24).toFixed(1)}d`;
-};
-
-const average = (values) => values.length
-  ? values.reduce((sum, value) => sum + value, 0) / values.length
-  : null;
 
 async function githubRequest(path, token) {
   const response = await fetch(`${API_ROOT}${path}`, {
@@ -40,34 +30,9 @@ export async function loadMetrics(repository, token = '') {
     githubRequest(`/repos/${repository}/deployments?per_page=100`, token),
   ]);
 
-  const since = Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000;
-  const merged = pullRequests.filter((pull) => pull.merged_at && new Date(pull.merged_at).getTime() >= since);
-  const closedIssues = issues.filter((issue) => !issue.pull_request && issue.closed_at);
-  const recentDeployments = deployments.filter((deployment) => new Date(deployment.created_at).getTime() >= since);
-  const leadTimes = merged.map((pull) => (new Date(pull.merged_at) - new Date(pull.created_at)) / 3600000);
-  const issueCycleTimes = closedIssues
-    .filter((issue) => new Date(issue.closed_at).getTime() >= since)
-    .map((issue) => (new Date(issue.closed_at) - new Date(issue.created_at)) / 3600000);
-  const recentCommits = commits.filter((commit) => new Date(commit.commit.author.date).getTime() >= since);
-  const recentPulls = pullRequests.filter((pull) => new Date(pull.updated_at).getTime() >= since);
-  const recentIssues = issues.filter((issue) => new Date(issue.updated_at).getTime() >= since && !issue.pull_request);
-
   return {
     repo,
-    metrics: {
-      leadTime: average(leadTimes),
-      cycleTime: average(issueCycleTimes),
-      deploymentFrequency: recentDeployments.length / WINDOW_DAYS,
-      mergedPullRequests: merged.length,
-      recentDeployments: recentDeployments.length,
-      openIssues: issues.filter((issue) => issue.state === 'open' && !issue.pull_request).length,
-      activity: [
-        { label: 'Commits', value: recentCommits.length, color: '#7c5cff' },
-        { label: 'Pull requests', value: recentPulls.length, color: '#16c79a' },
-        { label: 'Issues', value: recentIssues.length, color: '#f4b740' },
-        { label: 'Deployments', value: recentDeployments.length, color: '#ff6b81' },
-      ],
-    },
+    metrics: buildDashboardMetrics({ pullRequests, issues, commits, deployments }),
   };
 }
 
