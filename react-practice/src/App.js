@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
+import { normalizeRepository } from './repository';
 
 const API_ROOT = 'https://api.github.com';
 const WINDOW_DAYS = 30;
@@ -72,7 +73,7 @@ export async function loadMetrics(repository, token = '') {
 
 function MetricCard({ label, value, detail, tone }) {
   return (
-    <article className={`metric-card ${tone || ''}`}>
+    <article className={`metric-card ${tone || ''}`} aria-label={label}>
       <p>{label}</p>
       <strong>{value}</strong>
       <span>{detail}</span>
@@ -103,11 +104,13 @@ function App() {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
+  const initialLoadStarted = useRef(false);
 
   const refresh = useCallback(async () => {
-    const name = repository.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
-    if (!/^[\w.-]+\/[\w.-]+$/.test(name)) {
+    const name = normalizeRepository(repository);
+    if (!name) {
       setError('Enter a repository in the owner/name format.');
+      setStatus('error');
       return;
     }
     setStatus('loading');
@@ -124,7 +127,11 @@ function App() {
     }
   }, [repository]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (initialLoadStarted.current) return;
+    initialLoadStarted.current = true;
+    refresh();
+  }, [refresh]);
 
   const updatedLabel = useMemo(() => lastUpdated
     ? `Updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`

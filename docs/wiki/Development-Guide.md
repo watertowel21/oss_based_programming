@@ -29,9 +29,21 @@
 
 ```bash
 cd react-practice
+npm run test:coverage
+npm run test:e2e
+npm run lint
 npm test -- --watchAll=false --runInBand
 npm run build
 ```
+
+`test:coverage`는 `App.js`와 repository input logic에 대해 statements, branches,
+functions, lines 각각 80%를 최소 기준으로 적용합니다. `Dashboard tests` 워크플로는
+브랜치 push에서 unit/coverage 및 Playwright 검증을 실행하고, E2E 실패 시 스크린샷과
+trace를 GitHub Actions artifact로 보관합니다.
+
+새 동작이나 버그 수정은 테스트를 먼저 작성해 실패를 확인하고(Red), 최소 구현으로
+통과시킨 뒤(Green), 테스트를 유지한 채 구조를 정리합니다(Refactor). 기존 동작을
+바꾸거나 정리할 때도 회귀 테스트를 추가하고 coverage 기준을 확인합니다.
 
 ## API 구조
 
