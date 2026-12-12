@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Anonymous Week 13 experiment participant record",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "experimentId",
+    "participantId",
+    "personaId",
+    "assignment",
+    "consent",
+    "consentAt",
+    "assignedAt",
+    "events",
+    "task",
+    "feedback"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "experimentId": { "type": "string", "minLength": 1 },
+    "participantId": {
+      "type": "string",
+      "pattern": "^p-[a-f0-9]{32}$",
+      "description": "Random anonymous identifier; contains no user/account identity."
+    },
+    "personaId": {
+      "type": "string",
+      "enum": [
+        "first-time-founder",
+        "product-manager",
+        "frontend-engineer",
+        "backend-engineer",
+        "qa-tester",
+        "data-analyst",
+        "accessibility-advocate",
+        "security-reviewer",
+        "small-team-lead",
+        "new-dashboard-user"
+      ]
+    },
+    "assignment": { "enum": ["control", "variant"] },
+    "consent": { "const": true },
+    "consentAt": { "type": "string", "format": "date-time" },
+    "assignedAt": { "type": "string", "format": "date-time" },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "at"],
+        "properties": {
+          "type": { "enum": ["enrolled", "task_started", "task_completed", "feedback_submitted"] },
+          "at": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "task": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["startedAt", "completedAt", "completionSeconds"],
+          "properties": {
+            "startedAt": { "type": "string", "format": "date-time" },
+            "completedAt": { "type": ["string", "null"], "format": "date-time" },
+            "completionSeconds": { "type": ["number", "null"], "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "feedback": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["usefulness", "confidence", "llmUsed", "comment", "submittedAt"],
+          "properties": {
+            "usefulness": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "confidence": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "llmUsed": { "const": true, "description": "Participant self-report; not independently verified." },
+            "comment": { "type": "string", "maxLength": 1000 },
+            "submittedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

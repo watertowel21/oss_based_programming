@@ -55,6 +55,10 @@ W 13-16: 프로그램 테스트, 코드 리팩토링, 발표준비
 
 `react-practice`에는 GitHub API 기반의 소프트웨어 delivery 대시보드가 구현되어 있습니다. 저장소 메타데이터, Pull Request, Issue, Commit, Deployment 정보를 수집하여 변경 리드 타임, 이슈 처리 주기, 배포 빈도, 미해결 이슈 수 및 최근 활동량을 보여줍니다. **데이터 새로고침** 버튼으로 데이터를 다시 불러올 수 있으며, 최근 30일을 기준으로 지표를 계산합니다.
 
+### 13주차 Lean Startup 사용성 실험
+
+앱의 실험 패널에는 동의 기반 익명 참가자 배정, 서로 다른 10개 LLM 페르소나 프롬프트, 14일 기간 검증, 실제 피드백 수집, 로컬 JSON/CSV 가져오기·내보내기와 결과 집계가 있습니다. 측정 데이터나 Pivot/Persevere 결론은 아직 없으며, 실제 참가자 모집과 14일 운영이 필요합니다. 운영 프로토콜, 지표 정의, 개인정보 안내, 제출 링크는 [`docs/experiments/week13-lean-startup.md`](docs/experiments/week13-lean-startup.md), 데이터 형식은 [`participant-record.schema.json`](docs/experiments/participant-record.schema.json), 결론 기록 양식은 [`decision-record.md`](docs/experiments/decision-record.md)에서 확인하세요.
+
 ## 패키지 및 컨테이너 배포
 
 대시보드 패키지는 GitHub Packages의 npm registry에 `@watertowel21/oss-based-programming-dashboard` 이름으로 배포합니다. 현재 패키지 버전은 `0.1.1`입니다. `v0.1.1` 형식의 버전 태그를 푸시하면 `.github/workflows/publish-npm-package.yml`이 태그와 `package.json` 버전을 확인한 뒤 패키지를 게시합니다. 인증은 workflow의 `GITHUB_TOKEN`을 사용하며 별도 비밀키를 코드에 저장하지 않습니다. 패키지 설치에는 `read:packages` 권한만 가진 GitHub token을 사용합니다.

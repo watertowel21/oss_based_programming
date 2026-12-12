@@ -66,6 +66,8 @@ jobs:
           CI: false
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PUBLIC_URL: ${{ github.event_name == 'pull_request' && format('/oss_based_programming/pr-preview/pr-{0}', github.event.number) || '' }}
+          REACT_APP_EXPERIMENT_START_AT: ${{ vars.EXPERIMENT_START_AT }}
+          REACT_APP_EXPERIMENT_END_AT: ${{ vars.EXPERIMENT_END_AT }}
       - name: Upload built dashboard
         uses: actions/upload-artifact@v4
         with:

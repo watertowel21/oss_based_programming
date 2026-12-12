@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import './App.css';
+import ExperimentPanel from './ExperimentPanel';
 
 const API_ROOT = 'https://api.github.com';
 const WINDOW_DAYS = 30;
@@ -185,6 +186,7 @@ function App() {
           </section>
         </>
       )}
+      <ExperimentPanel />
       <footer><span>Pulseboard</span> · GitHub-powered delivery metrics · Window: 30 days</footer>
     </main>
   );
