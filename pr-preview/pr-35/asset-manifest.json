@@ -1,0 +1,15 @@
+{
+  "files": {
+    "main.css": "/oss_based_programming/pr-preview/pr-35/static/css/main.4d9f0bb8.css",
+    "main.js": "/oss_based_programming/pr-preview/pr-35/static/js/main.7c84db83.js",
+    "static/js/488.1511bfdd.chunk.js": "/oss_based_programming/pr-preview/pr-35/static/js/488.1511bfdd.chunk.js",
+    "index.html": "/oss_based_programming/pr-preview/pr-35/index.html",
+    "main.4d9f0bb8.css.map": "/oss_based_programming/pr-preview/pr-35/static/css/main.4d9f0bb8.css.map",
+    "main.7c84db83.js.map": "/oss_based_programming/pr-preview/pr-35/static/js/main.7c84db83.js.map",
+    "488.1511bfdd.chunk.js.map": "/oss_based_programming/pr-preview/pr-35/static/js/488.1511bfdd.chunk.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.4d9f0bb8.css",
+    "static/js/main.7c84db83.js"
+  ]
+}
